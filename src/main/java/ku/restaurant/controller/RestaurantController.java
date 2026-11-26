@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
@@ -24,7 +25,7 @@ public class RestaurantController {
     }
 
     @GetMapping("/restaurants/{id}")
-    public Restaurant getRestaurantById(@PathVariable int id) {
+    public Restaurant getRestaurantById(@PathVariable UUID id) {
         return service.getRestaurantById(id);
     }
 
@@ -49,7 +50,7 @@ public class RestaurantController {
     }
 
     @DeleteMapping("/restaurants/{id}")
-    public Restaurant delete(@PathVariable int id) {
+    public Restaurant delete(@PathVariable UUID id) {
         return service.delete(id);
     }
 }

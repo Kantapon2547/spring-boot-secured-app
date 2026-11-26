@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class RestaurantService {
@@ -22,7 +23,7 @@ public class RestaurantService {
         return repository.findAll();
     }
 
-    public Restaurant getRestaurantById(int id) {
+    public Restaurant getRestaurantById(UUID id) {
         return repository.findById(id).get();
     }
 
@@ -41,7 +42,7 @@ public class RestaurantService {
     }
 
     public Restaurant update(Restaurant requestBody) {
-        int id = requestBody.getId();
+        UUID id = requestBody.getId();
         Restaurant record = repository.findById(id).get();
         record.setName(requestBody.getName());
         record.setRating(requestBody.getRating());
@@ -51,7 +52,7 @@ public class RestaurantService {
         return record;
     }
 
-    public Restaurant delete(int id) {
+    public Restaurant delete(UUID id) {
         Restaurant record = repository.findById(id).get();
         repository.deleteById(id);
         return record;
