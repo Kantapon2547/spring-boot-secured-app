@@ -1,27 +1,42 @@
 package ku.restaurant;
 
+import com.jayway.jsonpath.JsonPath;
+import ku.restaurant.entity.User;
+import ku.restaurant.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:restaurant",
+        "spring.datasource.username=test",
+        "spring.datasource.password=test"
+})
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class SecurityAndSignupTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Test
     void unauthenticatedRestaurantRequestReturns401() throws Exception {
@@ -37,8 +52,9 @@ class SecurityAndSignupTests {
     }
 
     @Test
-    void signupLoginAndAccessProtectedRestaurantEndpoints() throws Exception {
-        String signupBody = """
+    void rbacEnforcesUserAndAdminPermissions() throws Exception {
+        // Sign up ROLE_USER (jenny)
+        String jennySignup = """
                 {
                     "name": "Jenny Smith",
                     "username": "jenny",
@@ -48,50 +64,125 @@ class SecurityAndSignupTests {
 
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody))
+                        .content(jennySignup))
                 .andExpect(status().isOk())
                 .andExpect(content().string("User registered successfully!"));
 
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody))
+                        .content(jennySignup))
                 .andExpect(status().isOk())
                 .andExpect(content().string("Error: Username is already taken!"));
 
-        String loginBody = """
+        // Sign up boss and promote to ROLE_ADMIN
+        String bossSignup = """
                 {
-                    "username": "jenny",
-                    "password": "pr3tty"
+                    "name": "Boss Trump",
+                    "username": "boss",
+                    "password": "s4p3r"
                 }
                 """;
 
-        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bossSignup))
+                .andExpect(status().isOk())
+                .andExpect(content().string("User registered successfully!"));
+
+        User boss = userRepository.findByUsername("boss");
+        assertNotNull(boss);
+        boss.setRole("ROLE_ADMIN");
+        userRepository.save(boss);
+
+        String jennyToken = login("jenny", "pr3tty");
+        String bossToken = login("boss", "s4p3r");
+
+        // ROLE_USER can GET, but cannot POST / PUT / DELETE
+        mockMvc.perform(get("/api/restaurants")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jennyToken))
+                .andExpect(status().isOk())
+                .andExpect(content().string("[]"));
+
+        String bellinisBody = """
+                {
+                    "name": "Bellini's",
+                    "rating": 4.8,
+                    "location": "Bangkhen"
+                }
+                """;
+
+        mockMvc.perform(post("/api/restaurants")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jennyToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bellinisBody))
+                .andExpect(status().isForbidden());
+
+        // ROLE_ADMIN can POST, GET, PUT, and DELETE
+        String artOfCoffeeBody = """
+                {
+                    "name": "Art of Coffee",
+                    "rating": 5.0,
+                    "location": "Bangkhen"
+                }
+                """;
+
+        MvcResult createResult = mockMvc.perform(post("/api/restaurants")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + bossToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(artOfCoffeeBody))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Art of Coffee")))
+                .andReturn();
+
+        String createdId = JsonPath.read(createResult.getResponse().getContentAsString(), "$.id");
+
+        String updateBody = """
+                {
+                    "id": "%s",
+                    "name": "Art of Coffee KU",
+                    "rating": 4.9,
+                    "location": "Bangkhen"
+                }
+                """.formatted(createdId);
+
+        mockMvc.perform(put("/api/restaurants")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jennyToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/restaurants")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + bossToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Art of Coffee KU")));
+
+        mockMvc.perform(delete("/api/restaurants/" + createdId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jennyToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/restaurants/" + createdId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + bossToken))
+                .andExpect(status().isOk());
+    }
+
+    private String login(String username, String password) throws Exception {
+        String loginBody = """
+                {
+                    "username": "%s",
+                    "password": "%s"
+                }
+                """.formatted(username, password);
+
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody))
                 .andExpect(status().isOk())
                 .andReturn();
 
-        String token = loginResult.getResponse().getContentAsString();
+        String token = result.getResponse().getContentAsString();
         assertFalse(token.isBlank());
-
-        mockMvc.perform(get("/api/restaurants")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(content().string("[]"));
-
-        String restaurantBody = """
-                {
-                    "name": "Art of Coffee",
-                    "rating": 4.8,
-                    "location": "KU"
-                }
-                """;
-
-        mockMvc.perform(post("/api/restaurants")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(restaurantBody))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Art of Coffee")));
+        return token;
     }
 }
