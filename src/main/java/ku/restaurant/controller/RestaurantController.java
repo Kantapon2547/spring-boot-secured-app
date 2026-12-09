@@ -1,5 +1,6 @@
 package ku.restaurant.controller;
 
+import ku.restaurant.dto.RestaurantRequest;
 import ku.restaurant.entity.Restaurant;
 import ku.restaurant.service.RestaurantService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,12 +41,12 @@ public class RestaurantController {
     }
     
     @PostMapping("/restaurants")
-    public Restaurant create(@RequestBody Restaurant restaurant) {
+    public Restaurant create(@RequestBody RestaurantRequest restaurant) {
         return service.create(restaurant);
     }
 
     @PutMapping("/restaurants")
-    public Restaurant update(@RequestBody Restaurant restaurant) {
+    public Restaurant update(@RequestBody RestaurantRequest restaurant) {
         return service.update(restaurant);
     }
 

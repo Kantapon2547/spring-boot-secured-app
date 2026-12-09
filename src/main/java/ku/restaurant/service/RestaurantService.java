@@ -1,5 +1,6 @@
 package ku.restaurant.service;
 
+import ku.restaurant.dto.RestaurantRequest;
 import ku.restaurant.entity.Restaurant;
 import ku.restaurant.repository.RestaurantRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,13 +36,18 @@ public class RestaurantService {
         return repository.findByLocation(location);
     }
 
-    public Restaurant create(Restaurant restaurant) {
+    public Restaurant create(RestaurantRequest request) {
+        Restaurant restaurant = new Restaurant();
+        restaurant.setName(request.getName());
+        restaurant.setRating(request.getRating());
+        restaurant.setLocation(request.getLocation());
+
         restaurant.setCreatedAt(Instant.now());
         Restaurant record = repository.save(restaurant);
         return record;
     }
 
-    public Restaurant update(Restaurant requestBody) {
+    public Restaurant update(RestaurantRequest requestBody) {
         UUID id = requestBody.getId();
         Restaurant record = repository.findById(id).get();
         record.setName(requestBody.getName());
