@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import ku.restaurant.service.CustomUserDetailsService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,6 +14,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
 
@@ -24,6 +26,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     @Autowired
     private CustomUserDetailsService userDetailsService;
+
+    // Lets exceptions thrown inside this filter be handled by the
+    // @ControllerAdvice (GlobalExceptionHandler), which normally only
+    // sees exceptions thrown from controllers.
+    @Autowired
+    @Qualifier("handlerExceptionResolver")
+    private HandlerExceptionResolver exceptionResolver;
 
     @Override
     protected void doFilterInternal(
@@ -42,7 +51,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 jwt = authHeader.substring(7);
 
             // Get jwt token and validate
-            if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
+            if (jwt != null && !jwt.isBlank() && jwtUtils.validateJwtToken(jwt)) {
 
                 String username = jwtUtils.getUsernameFromToken(jwt);
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
@@ -55,9 +64,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(auth);
             }
-            filterChain.doFilter(request, response);
         } catch (Exception e) {
-            System.out.println("Cannot set user authentication: " + e);
+            SecurityContextHolder.clearContext();
+            if (exceptionResolver.resolveException(request, response, null, e) == null) {
+                // No handler matched: fail closed with a generic message
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Internal server error");
+            }
+            return; // stop the chain: the error response has been written
         }
+
+        filterChain.doFilter(request, response);
     }
 }

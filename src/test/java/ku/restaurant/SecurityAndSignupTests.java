@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
@@ -56,9 +57,9 @@ class SecurityAndSignupTests {
         // Sign up ROLE_USER (jenny)
         String jennySignup = """
                 {
-                    "name": "Jenny Smith",
+                    "name": "JennySmith",
                     "username": "jenny",
-                    "password": "pr3tty"
+                    "password": "pr3ttypr3tty"
                 }
                 """;
 
@@ -71,15 +72,15 @@ class SecurityAndSignupTests {
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jennySignup))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(content().string("Error: Username is already taken!"));
 
         // Sign up boss and promote to ROLE_ADMIN
         String bossSignup = """
                 {
-                    "name": "Boss Trump",
+                    "name": "BossTrump",
                     "username": "boss",
-                    "password": "s4p3r"
+                    "password": "s4p3rs4p3r"
                 }
                 """;
 
@@ -94,8 +95,8 @@ class SecurityAndSignupTests {
         boss.setRole("ROLE_ADMIN");
         userRepository.save(boss);
 
-        String jennyToken = login("jenny", "pr3tty");
-        String bossToken = login("boss", "s4p3r");
+        String jennyToken = login("jenny", "pr3ttypr3tty");
+        String bossToken = login("boss", "s4p3rs4p3r");
 
         // ROLE_USER can GET, but cannot POST / PUT / DELETE
         mockMvc.perform(get("/api/restaurants")
@@ -165,6 +166,32 @@ class SecurityAndSignupTests {
         mockMvc.perform(delete("/api/restaurants/" + createdId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + bossToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void invalidSignupReturns400WithFieldErrors() throws Exception {
+        String badSignup = """
+                {
+                    "name": "Jenny",
+                    "username": "aa",
+                    "password": "bb"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(badSignup))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.username").value("Username must be at least 4 characters in length"))
+                .andExpect(jsonPath("$.password").value("Password must be at least 8 characters in length"));
+    }
+
+    @Test
+    void badLoginReturns401() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\": \"abc\", \"password\": \"abc\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     private String login(String username, String password) throws Exception {
