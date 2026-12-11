@@ -4,6 +4,8 @@ import jakarta.persistence.EntityExistsException;
 import ku.restaurant.dto.SignupRequest;
 import ku.restaurant.entity.User;
 import ku.restaurant.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,7 @@ import java.time.Instant;
 
 @Service
 public class UserService {
+    private static final Logger logger = LoggerFactory.getLogger(UserService.class);
     private UserRepository userRepository;
     private PasswordEncoder encoder;
 
@@ -37,5 +40,6 @@ public class UserService {
         dao.setCreatedAt(Instant.now());
 
         userRepository.save(dao);
+        logger.info("New user registered: {} with role {}", dao.getUsername(), dao.getRole());
     }
 }

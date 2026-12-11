@@ -5,10 +5,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import ku.restaurant.service.CustomUserDetailsService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -20,6 +23,8 @@ import java.io.IOException;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
+
+    private static final Logger logger = LoggerFactory.getLogger(JwtAuthFilter.class);
 
     @Autowired
     private JwtUtil jwtUtils;
@@ -63,9 +68,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         );
                 auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(auth);
+
+                logger.info("User '{}' with roles {} requested {} {}",
+                        userDetails.getUsername(),
+                        userDetails.getAuthorities().stream()
+                                .map(GrantedAuthority::getAuthority).toList(),
+                        request.getMethod(), request.getRequestURI());
             }
         } catch (Exception e) {
             SecurityContextHolder.clearContext();
+            // Detailed reason goes to the log only; the client gets a generic message
+            logger.warn("Rejected JWT for {} {}: {}: {}", request.getMethod(),
+                    request.getRequestURI(), e.getClass().getSimpleName(), e.getMessage());
             if (exceptionResolver.resolveException(request, response, null, e) == null) {
                 // No handler matched: fail closed with a generic message
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,

@@ -18,10 +18,13 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private UnauthorizedEntryPointJwt unauthorizedHandler;
+    private AccessDeniedHandlerLogger accessDeniedHandler;
 
     @Autowired
-    public SecurityConfig(UnauthorizedEntryPointJwt unauthorizedHandler) {
+    public SecurityConfig(UnauthorizedEntryPointJwt unauthorizedHandler,
+                          AccessDeniedHandlerLogger accessDeniedHandler) {
         this.unauthorizedHandler = unauthorizedHandler;
+        this.accessDeniedHandler = accessDeniedHandler;
     }
 
     @Bean
@@ -47,9 +50,11 @@ public class SecurityConfig {
                         sessionMnt.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
 
-                // Set unauthorized requests exception handler
+                // Set unauthorized (401) and forbidden (403) handlers; both log the event
                 .exceptionHandling(exceptionHandling ->
-                        exceptionHandling.authenticationEntryPoint(unauthorizedHandler)
+                        exceptionHandling
+                                .authenticationEntryPoint(unauthorizedHandler)
+                                .accessDeniedHandler(accessDeniedHandler)
                 )
 
                 // Set permissions on endpoints
