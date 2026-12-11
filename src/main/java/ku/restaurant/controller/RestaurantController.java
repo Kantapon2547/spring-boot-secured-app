@@ -5,14 +5,24 @@ import ku.restaurant.dto.RestaurantRequest;
 import ku.restaurant.entity.Restaurant;
 import ku.restaurant.service.RestaurantService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
 public class RestaurantController {
+
+    private static final int MAX_PAGE_SIZE = 100;
+    // Only these fields may be used for sorting (never trust client input)
+    private static final Set<String> SORTABLE_FIELDS =
+            Set.of("name", "rating", "location", "createdAt");
 
     private RestaurantService service;
 
@@ -22,8 +32,20 @@ public class RestaurantController {
     }
 
     @GetMapping("/restaurants")
-    public List<Restaurant> getAllRestaurants() {
-        return service.getAll();
+    public Page<Restaurant> getAllRestaurants(
+            @RequestParam(value = "offset", required = false) Integer offset,
+            @RequestParam(value = "pageSize", required = false) Integer pageSize,
+            @RequestParam(value = "sortBy", required = false) String sortBy) {
+
+        // Defaults, then clamp to safe values
+        if (offset == null || offset < 0) offset = 0;
+        if (pageSize == null || pageSize < 1) pageSize = 10;
+        if (pageSize > MAX_PAGE_SIZE) pageSize = MAX_PAGE_SIZE;
+        if (!StringUtils.hasText(sortBy) || !SORTABLE_FIELDS.contains(sortBy))
+            sortBy = "name";
+
+        return service.getRestaurantsPage(
+                PageRequest.of(offset, pageSize, Sort.by(sortBy)));
     }
 
     @GetMapping("/restaurants/{id}")
