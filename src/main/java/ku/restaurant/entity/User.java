@@ -1,25 +1,34 @@
+
 package ku.restaurant.entity;
 
 import ku.restaurant.security.AttributeEncryptor;
+
 import jakarta.persistence.Convert;
 import jakarta.persistence.*;
+
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "user_info")
 public class User {
+
     @Id
     @GeneratedValue
     private UUID id;
 
     @Column(unique = true)
     private String username;
+
     private String password;
 
     @Convert(converter = AttributeEncryptor.class)
     private String name;
+
     private String role;
+
+    private String provider;
+
     private Instant createdAt;
 
     public UUID getId() {
@@ -60,6 +69,14 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public String getProvider() {
+        return provider;
+    }
+
+    public void setProvider(String provider) {
+        this.provider = provider;
     }
 
     public Instant getCreatedAt() {
