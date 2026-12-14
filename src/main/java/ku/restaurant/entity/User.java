@@ -1,5 +1,7 @@
 package ku.restaurant.entity;
 
+import ku.restaurant.security.AttributeEncryptor;
+import jakarta.persistence.Convert;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,6 +17,7 @@ public class User {
     private String username;
     private String password;
 
+    @Convert(converter = AttributeEncryptor.class)
     private String name;
     private String role;
     private Instant createdAt;
