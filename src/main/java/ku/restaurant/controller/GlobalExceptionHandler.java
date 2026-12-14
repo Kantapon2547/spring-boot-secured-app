@@ -57,7 +57,7 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.UNAUTHORIZED);
     }
 
-    // Invalid, expired, malformed or tampered JWT (thrown from JwtAuthFilter).
+    // Invalid, expired, malformed or tampered JWT (no longer thrown by the cookie filter; kept as a safety net).
     // Generic message: do not reveal why the token was rejected.
     @ExceptionHandler(JwtException.class)
     public ResponseEntity<String> handleJwtExceptions(JwtException ex) {
@@ -65,7 +65,7 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>("Invalid or expired token", HttpStatus.UNAUTHORIZED);
     }
 
-    // Valid token for a user that no longer exists (thrown from JwtAuthFilter)
+    // Valid token for a user that no longer exists (no longer thrown by the cookie filter; kept as a safety net)
     @ExceptionHandler(UsernameNotFoundException.class)
     public ResponseEntity<String> handleUsernameNotFoundExceptions(
             UsernameNotFoundException ex) {

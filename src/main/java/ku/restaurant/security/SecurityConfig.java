@@ -3,6 +3,7 @@ package ku.restaurant.security;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -17,6 +18,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 public class SecurityConfig {
 
+    // Cookie name shared by login, logout and the filter (DRY)
+    public static final String AUTH_COOKIE_NAME = "__Host-token";
+
     private UnauthorizedEntryPointJwt unauthorizedHandler;
     private AccessDeniedHandlerLogger accessDeniedHandler;
 
@@ -28,8 +32,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtAuthFilter authenticationJwtTokenFilter() {
-        return new JwtAuthFilter();
+    public JwtCookieAuthFilter authenticationJwtCookieFilter() {
+        return new JwtCookieAuthFilter();
     }
 
     @Bean
@@ -42,7 +46,11 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Disable CSRF (not needed for stateless JWT)
+                // Use the CorsFilter bean from CorsConfig
+                .cors(Customizer.withDefaults())
+
+                // Disable CSRF: the JWT cookie is SameSite=Strict, so other sites
+                // cannot make the browser send it
                 .csrf(csrf -> csrf.disable())
 
                 // Set session management to stateless
@@ -75,7 +83,7 @@ public class SecurityConfig {
                 );
 
         // Add the JWT Token filter
-        http.addFilterBefore(authenticationJwtTokenFilter(),
+        http.addFilterBefore(authenticationJwtCookieFilter(),
                 UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

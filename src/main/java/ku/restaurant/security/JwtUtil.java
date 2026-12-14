@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class JwtUtil {
@@ -21,6 +23,12 @@ public class JwtUtil {
 
     private SecretKey key;
 
+    // Tokens that are currently valid (key: token -> value: username).
+    // Logging out removes the token, so a copied token stops working.
+    // In production this would be an expiring store such as Redis; here
+    // it is in memory, so a restart also logs everybody out.
+    private final Map<String, String> tokenStore = new ConcurrentHashMap<>();
+
     // Initializes the key after the class is instantiated and
     // the jwtSecret is injected, preventing the repeated creation
     // of the key and enhancing performance
@@ -31,12 +39,14 @@ public class JwtUtil {
 
     // Generate JWT token
     public String generateToken(String username) {
-        return Jwts.builder()
+        String token = Jwts.builder()
                 .subject(username)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
+        tokenStore.put(token, username);
+        return token;
     }
 
     // Get username from JWT token
@@ -49,11 +59,22 @@ public class JwtUtil {
 
     // Validate JWT token.
     // Invalid tokens throw a JwtException (malformed, expired, bad signature,
-    // unsupported), which is translated to a 401 by GlobalExceptionHandler.
+    // unsupported); JwtCookieAuthFilter catches that and leaves the
+    // request unauthenticated.
     public boolean validateJwtToken(String token) {
         Jwts.parser()
                 .verifyWith(key).build()
                 .parseSignedClaims(token);
-        return true;
+        // Signature and expiry are fine; also require that it was not logged out
+        return tokenStore.containsKey(token);
+    }
+
+    public void invalidateToken(String token) {
+        tokenStore.remove(token);
+    }
+
+    // Lifetime of a token, used for the cookie's max age
+    public long getExpirationSeconds() {
+        return jwtExpirationMs / 1000L;
     }
 }
